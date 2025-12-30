@@ -1,0 +1,92 @@
+services:
+  postgres_db1:
+    image: postgres:15
+    container_name: postgres_db1
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: database1
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres1_data:/var/lib/postgresql/data
+      - ./init/db1:/docker-entrypoint-initdb.d
+    networks:
+      - db_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres_db2:
+    image: postgres:15
+    container_name: postgres_db2
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: database2
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres2_data:/var/lib/postgresql/data
+      - ./init/db2:/docker-entrypoint-initdb.d
+    networks:
+      - db_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres_replica:
+    image: postgres:15
+    container_name: postgres_replica
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: replica_db
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_replica_data:/var/lib/postgresql/data
+    networks:
+      - db_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres_replicator:
+    image: postgres:15
+    container_name: postgres_replicator
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - replication_logs:/var/log
+      - ./replicate.sh:/replicate.sh
+      - ./cron-setup-simple.sh:/cron-setup-simple.sh
+    networks:
+      - db_network
+    depends_on:
+      postgres_db1:
+        condition: service_healthy
+      postgres_db2:
+        condition: service_healthy
+      postgres_replica:
+        condition: service_healthy
+    command: sh -c "chmod +x /replicate.sh /cron-setup-simple.sh && /cron-setup-simple.sh"
+    restart: unless-stopped
+
+networks:
+  db_network:
+    driver: bridge
+
+volumes:
+  postgres1_data:
+  postgres2_data:
+  postgres_replica_data:
+  replication_logs:
+
